@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Protected Page</title>
+<style>
+  html,body{height:100%;margin:0;background:#000;color:#fff;font-family:sans-serif}
+  .overlay{
+    position:fixed;left:0;top:0;right:0;bottom:0;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(0,0,0,0.85);
+    z-index:9999;
+    transition:opacity .3s;
+  }
+  .card{
+    background:#111;
+    border-radius:14px;
+    padding:30px 40px;
+    box-shadow:0 0 40px rgba(255,0,80,0.12);
+    text-align:center;
+    max-width:90%;
+  }
+  .card h1{margin:0 0 10px;color:#ff6b6b}
+  .card input{width:100%;padding:10px;border-radius:8px;border:1px solid #333;background:#000;color:#fff;margin:12px 0}
+  .card button{padding:10px 18px;border-radius:8px;border:0;background:#ff6b6b;color:#fff;cursor:pointer}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+
+<!-- CONTENT BÊN DƯỚI (bị che) -->
+<div id="real-content" style="padding:40px;">
+  <h2>Nội dung thật (bị ẩn ban đầu)</h2>
+  <p>Thay bằng nội dung / app của bạn.</p>
+</div>
+
+<!-- OVERLAY GIẢ -->
+<div id="overlay" class="overlay">
+  <div class="card">
+    <h1>Vào Đây Kiếm ổng bà già m à</h1>
+    <p>Nhập key để tiếp tục</p>
+    <input id="keyInput" placeholder="Nhập key..." />
+    <div style="display:flex;gap:8px;justify-content:center">
+      <button id="okBtn">Xác nhận</button>
+      <button id="leaveBtn" style="background:#333;color:#fff">Ra khỏi</button>
+    </div>
+    <p id="msg" style="color:#f66;margin-top:8px"></p>
+  </div>
+</div>
+
+<script>
+/*
+  Cách hoạt động:
+  - ENCRYPTED_PAYLOAD: payload đã XOR + base64 (tạo bằng encrypt.js)
+  - KEY: key để giải mã (bạn phân phối cho người dùng "hợp lệ")
+  - Khi key đúng: giải mã -> thực thi payload (eval)
+  - Nếu key sai: hiển thị message và không giải mã.
+*/
+
+/* ======= THAY CHỖ NÀY BẰNG BASE64 TỪ encrypt.js ======= */
+const ENCRYPTED_PAYLOAD = "PASTE_BASE64_HERE";
+/* ======= THAY CHỖ NÀY BẰNG KEY BẠN MUỐN (hoặc kiểm tra online) ======= */
+const SERVER_SIDE_KEY = "mysecret";
+
+/* Simple XOR decode (same algo as encrypt.js) */
+function xorDecode(base64, key){
+  try{
+    const bytes = atob(base64);
+    let out = '';
+    for(let i=0;i<bytes.length;i++){
+      const dec = bytes.charCodeAt(i) ^ key.charCodeAt(i % key.length);
+      out += String.fromCharCode(dec);
+    }
+    return out;
+  }catch(e){
+    return null;
+  }
+}
+
+const overlay = document.getElementById('overlay');
+const okBtn = document.getElementById('okBtn');
+const leaveBtn = document.getElementById('leaveBtn');
+const keyInput = document.getElementById('keyInput');
+const msg = document.getElementById('msg');
+
+leaveBtn.addEventListener('click', ()=> {
+  // redirect or close tab
+  window.location.href = 'about:blank';
+});
+
+// Nếu muốn anti-inspect nhẹ: detect F12 / contextmenu và show message
+// (chỉ là phiền người inspect casual, không ngăn được devtools)
+document.addEventListener('contextmenu', e => { e.preventDefault(); msg.textContent = 'Đừng inspect bạn ơi'; });
+
+let attempts = 0;
+okBtn.addEventListener('click', () => {
+  const entered = keyInput.value || '';
+  attempts++;
+  if(!entered){ msg.textContent = 'Phải nhập key'; return; }
+
+  // bạn có thể thay phần kiểm tra local bằng API call tới server để verify key valid
+  if(entered !== SERVER_SIDE_KEY){
+    msg.textContent = 'Sai key. Thoát đi bạn.';
+    if(attempts > 2){
+      // thay overlay bằng message lớn
+      document.querySelector('.card h1').textContent = 'Đã khoá — ra khỏi đi';
+    }
+    return;
+  }
+
+  // key đúng -> giải mã payload và chạy
+  const payload = xorDecode(ENCRYPTED_PAYLOAD, entered);
+  if(!payload){
+    msg.textContent = 'Không giải mã được payload';
+    return;
+  }
+
+  try{
+    // nếu đây là JS: chạy bằng eval
+    // nếu payload là Lua/other thì cần runtime tương thích, hoặc tải file ra và thực thi theo platform bạn dùng
+    (0,eval)(payload); // (0,eval) để gọi global eval
+    // Ẩn overlay để lộ nội dung
+    overlay.style.opacity = 0;
+    setTimeout(()=> overlay.classList.add('hidden'), 300);
+  }catch(e){
+    console.error(e);
+    msg.textContent = 'Lỗi khi chạy payload';
+  }
+});
+</script>
+
+</body>
+</html>
